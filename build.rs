@@ -4,11 +4,26 @@ mod icon;
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
+#[cfg(windows)]
 use std::process::Command;
 
+#[cfg(windows)]
 const ICO_SIZES: [u32; 7] = [16, 24, 32, 48, 64, 128, 256];
 
+/// Icone PNG 256x256 (Linux : icone de fenetre, lanceur .desktop, paquet Arch).
+fn write_png(path: &Path) {
+    let size = 256u32;
+    let rgba = icon::rgba(size);
+    let file = fs::File::create(path).expect("creation assets/icon.png");
+    let mut encoder = png::Encoder::new(file, size, size);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    let mut writer = encoder.write_header().expect("en-tete PNG");
+    writer.write_image_data(&rgba).expect("donnees PNG");
+}
+
 /// Encode une image RGBA en entree ICO au format DIB 32 bits (compatible windres/Inno).
+#[cfg(windows)]
 fn ico_dib(rgba: &[u8], size: u32) -> Vec<u8> {
     let s = size as usize;
     let mask_row = (s + 31) / 32 * 4;
@@ -48,6 +63,7 @@ fn ico_dib(rgba: &[u8], size: u32) -> Vec<u8> {
 }
 
 /// Ecrit un fichier .ico multi-tailles a partir du generateur d'icone partage.
+#[cfg(windows)]
 fn write_ico(path: &Path) {
     let images: Vec<(u32, Vec<u8>)> = ICO_SIZES
         .iter()
@@ -76,6 +92,7 @@ fn write_ico(path: &Path) {
 }
 
 /// Compile la ressource Windows (icone + VERSIONINFO) et la lie dans fanctl.exe.
+#[cfg(windows)]
 fn emit_resource(out_dir: &Path, ico: &Path, cxx: &str) {
     let version = env::var("CARGO_PKG_VERSION").unwrap_or_else(|_| "0.0.0".into());
     let nums: Vec<String> = version
@@ -151,6 +168,7 @@ END
     println!("cargo:rustc-link-arg-bins={}", res_path.display());
 }
 
+#[cfg(windows)]
 fn find_cxx() -> String {
     if let Ok(cxx) = env::var("CXX") {
         if !cxx.trim().is_empty() {
@@ -171,6 +189,7 @@ fn find_cxx() -> String {
 
 /// Place le dossier du compilateur en tete du PATH : les DLL runtime (libgcc, libwinpthread)
 /// chargees par cc1plus/as/ld doivent etre celles de MSYS2, pas celles d'une autre toolchain.
+#[cfg(windows)]
 fn prepend_cxx_path(cmd: &mut Command, cxx: &str) {
     if let Some(dir) = Path::new(cxx).parent() {
         if !dir.as_os_str().is_empty() {
@@ -180,6 +199,7 @@ fn prepend_cxx_path(cmd: &mut Command, cxx: &str) {
     }
 }
 
+#[cfg(windows)]
 fn emit_bins(out_dir: &Path, cpp_dir: &Path) {
     let mut header = String::from("// Genere par build.rs depuis cpp/pawnio/*.bin (modules PawnIO signes, LGPL-2.1).\n#pragma once\n#include <cstddef>\n");
     for (symbol, file) in [("LpcIo", "LpcIO.bin"), ("IntelMsr", "IntelMSR.bin")] {
@@ -203,21 +223,19 @@ fn emit_bins(out_dir: &Path, cpp_dir: &Path) {
     fs::write(out_dir.join("pawnio_bins.hpp"), header).unwrap();
 }
 
-fn main() {
-    let manifest = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
-    let cpp_dir = manifest.join("cpp");
-    let out_dir = PathBuf::from(env::var("OUT_DIR").unwrap());
+/// Pont C++ Windows (fanbridge.dll) + icone ICO et ressource VERSIONINFO dans fanctl.exe.
+#[cfg(windows)]
+fn build_windows(manifest: &Path, cpp_dir: &Path, out_dir: &Path) {
     let obj_dir = out_dir.join("obj");
     fs::create_dir_all(&obj_dir).unwrap();
-    emit_bins(&out_dir, &cpp_dir);
+    emit_bins(out_dir, cpp_dir);
 
     let cxx = find_cxx();
 
     // Icone multi-tailles partagee (fenetre, exe, installateur) + ressource VERSIONINFO.
-    println!("cargo:rerun-if-changed=src/icon.rs");
     let ico_path = manifest.join("assets").join("icon.ico");
     write_ico(&ico_path);
-    emit_resource(&out_dir, &ico_path, &cxx);
+    emit_resource(out_dir, &ico_path, &cxx);
 
     let sources = [
         "io.cpp",
@@ -228,7 +246,6 @@ fn main() {
         "fanbridge.cpp",
     ];
     println!("cargo:rerun-if-changed=cpp");
-    println!("cargo:rerun-if-env-changed=CXX");
 
     let mut objects = Vec::new();
     for src in sources {
@@ -251,7 +268,7 @@ fn main() {
                 "-Wno-cast-function-type",
                 "-I",
             ])
-            .arg(&out_dir)
+            .arg(out_dir)
             .args(["-c"])
             .arg(&input)
             .arg("-o")
@@ -307,5 +324,21 @@ fn main() {
 
     println!("cargo:rustc-link-search=native={}", out_dir.display());
     println!("cargo:rustc-link-lib=dylib=fanbridge");
+}
+
+fn main() {
+    let manifest = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
+    let out_dir = PathBuf::from(env::var("OUT_DIR").unwrap());
+
+    // Icone PNG partagee (Linux et documentation) generee par le generateur pur Rust.
+    println!("cargo:rerun-if-changed=src/icon.rs");
+    write_png(&manifest.join("assets").join("icon.png"));
+
+    // Le pont C++ / la ressource .ico ne concernent que la cible Windows.
+    #[cfg(windows)]
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
+        build_windows(&manifest, &manifest.join("cpp"), &out_dir);
+    }
+    println!("cargo:rerun-if-env-changed=CXX");
     println!("cargo:rerun-if-changed=build.rs");
 }

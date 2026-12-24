@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=FanCtl
+Comment=Contrôle des ventilateurs en temps réel (hwmon)
+Comment[en]=Real-time fan control (hwmon)
+Exec=fanctl
+Icon=fanctl
+Terminal=false
+Categories=System;Monitor;Utility;
+Keywords=fan;temperature;pwm;hwmon;ventilateur;ventilateurs;
+StartupNotify=true

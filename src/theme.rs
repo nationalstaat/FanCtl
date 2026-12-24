@@ -67,30 +67,65 @@ pub fn temp_color(c: f32) -> Color32 {
 
 pub fn install(ctx: &egui::Context) {
     let mut fonts = egui::FontDefinitions::default();
-    let dir = std::path::Path::new(r"C:\Windows\Fonts");
-    let load = |fonts: &mut egui::FontDefinitions, name: &str, file: &str| -> bool {
-        if let Ok(bytes) = std::fs::read(dir.join(file)) {
-            fonts
-                .font_data
-                .insert(name.to_owned(), egui::FontData::from_owned(bytes).into());
-            true
-        } else {
-            false
+    let load = |fonts: &mut egui::FontDefinitions, name: &str, candidates: &[&str]| -> bool {
+        for path in candidates {
+            if let Ok(bytes) = std::fs::read(path) {
+                fonts
+                    .font_data
+                    .insert(name.to_owned(), egui::FontData::from_owned(bytes).into());
+                return true;
+            }
         }
+        false
     };
-    let segoe = load(&mut fonts, "segoe", "segoeui.ttf");
-    let semibold = load(&mut fonts, "seguisb", "seguisb.ttf");
-    let consola = load(&mut fonts, "consola", "consola.ttf");
 
-    if segoe {
+    // Polices natives : Segoe UI / Consolas sous Windows, DejaVu / Noto / Liberation sous Linux.
+    #[cfg(target_os = "windows")]
+    let (sans_c, semibold_c, mono_c): (&[&str], &[&str], &[&str]) = (
+        &[r"C:\Windows\Fonts\segoeui.ttf"],
+        &[r"C:\Windows\Fonts\seguisb.ttf"],
+        &[r"C:\Windows\Fonts\consola.ttf"],
+    );
+    #[cfg(target_os = "linux")]
+    let (sans_c, semibold_c, mono_c): (&[&str], &[&str], &[&str]) = (
+        &[
+            "/usr/share/fonts/TTF/DejaVuSans.ttf",
+            "/usr/share/fonts/dejavu/DejaVuSans.ttf",
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+            "/usr/share/fonts/noto/NotoSans-Regular.ttf",
+            "/usr/share/fonts/liberation/LiberationSans-Regular.ttf",
+            "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+        ],
+        &[
+            "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf",
+            "/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf",
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+            "/usr/share/fonts/noto/NotoSans-SemiBold.ttf",
+            "/usr/share/fonts/noto/NotoSans-Bold.ttf",
+            "/usr/share/fonts/liberation/LiberationSans-Bold.ttf",
+        ],
+        &[
+            "/usr/share/fonts/TTF/DejaVuSansMono.ttf",
+            "/usr/share/fonts/dejavu/DejaVuSansMono.ttf",
+            "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
+            "/usr/share/fonts/noto/NotoSansMono-Regular.ttf",
+            "/usr/share/fonts/liberation/LiberationMono-Regular.ttf",
+        ],
+    );
+
+    let sans = load(&mut fonts, "sans", sans_c);
+    let semibold = load(&mut fonts, "semibold", semibold_c);
+    let mono_loaded = load(&mut fonts, "mono", mono_c);
+
+    if sans {
         let fam = fonts.families.entry(FontFamily::Proportional).or_default();
-        let mut next = vec!["segoe".to_owned()];
+        let mut next = vec!["sans".to_owned()];
         next.extend(fam.drain(..));
         *fam = next;
     }
-    if consola {
+    if mono_loaded {
         let fam = fonts.families.entry(FontFamily::Monospace).or_default();
-        let mut next = vec!["consola".to_owned()];
+        let mut next = vec!["mono".to_owned()];
         next.extend(fam.drain(..));
         *fam = next;
     }
@@ -101,7 +136,7 @@ pub fn install(ctx: &egui::Context) {
         .unwrap_or_default();
     let mut disp = Vec::new();
     if semibold {
-        disp.push("seguisb".to_owned());
+        disp.push("semibold".to_owned());
     }
     disp.extend(default_prop);
     fonts.families.insert(display_family(), disp);

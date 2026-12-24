@@ -22,7 +22,8 @@ pub struct Curve {
 impl Default for Curve {
     fn default() -> Self {
         Self {
-            temp: "CPU Package".to_string(),
+            // Capteur vide = automatique (le plus chaud a chaque cycle).
+            temp: String::new(),
             points: vec![
                 [30.0, 22.0],
                 [45.0, 32.0],
@@ -115,8 +116,7 @@ impl Default for Config {
 
 impl Config {
     pub fn path() -> PathBuf {
-        if let Ok(appdata) = std::env::var("APPDATA") {
-            let dir = PathBuf::from(appdata).join("FanCtl");
+        if let Some(dir) = config_dir() {
             let _ = std::fs::create_dir_all(&dir);
             return dir.join("config.json");
         }
@@ -150,4 +150,32 @@ impl Config {
             }
         }
     }
+}
+
+/// Dossier de configuration : `FANCTL_CONFIG_DIR` prioritaire (tests, portable), sinon
+/// `%APPDATA%\FanCtl` sous Windows et `$XDG_CONFIG_HOME/fanctl` (ou `~/.config/fanctl`) sous Linux.
+fn config_dir() -> Option<PathBuf> {
+    if let Some(dir) = std::env::var_os("FANCTL_CONFIG_DIR") {
+        if !dir.is_empty() {
+            return Some(PathBuf::from(dir));
+        }
+    }
+    platform_config_dir()
+}
+
+#[cfg(target_os = "windows")]
+fn platform_config_dir() -> Option<PathBuf> {
+    std::env::var_os("APPDATA")
+        .filter(|v| !v.is_empty())
+        .map(|appdata| PathBuf::from(appdata).join("FanCtl"))
+}
+
+#[cfg(target_os = "linux")]
+fn platform_config_dir() -> Option<PathBuf> {
+    if let Some(xdg) = std::env::var_os("XDG_CONFIG_HOME").filter(|v| !v.is_empty()) {
+        return Some(PathBuf::from(xdg).join("fanctl"));
+    }
+    std::env::var_os("HOME")
+        .filter(|v| !v.is_empty())
+        .map(|home| PathBuf::from(home).join(".config").join("fanctl"))
 }

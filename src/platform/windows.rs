@@ -7,7 +7,7 @@ use std::process::Command;
 use std::ptr;
 
 /// Installeur officiel PawnIO 2.2.0 (signe namazso.eu, SHA-256 1F519A22...3032), embarque dans l'exe.
-const PAWNIO_SETUP: &[u8] = include_bytes!("../drivers/PawnIO_setup.exe");
+const PAWNIO_SETUP: &[u8] = include_bytes!("../../drivers/PawnIO_setup.exe");
 
 #[repr(C)]
 struct TokenElevation {
@@ -129,4 +129,44 @@ pub fn install_pawnio() -> Result<(), String> {
         Ok(s) => Err(format!("PawnIO Setup a échoué (code {:?})", s.code())),
         Err(e) => Err(format!("Lancement de PawnIO Setup impossible : {e}")),
     }
+}
+
+pub fn admin_label(elevated: bool) -> &'static str {
+    if elevated {
+        "Administrateur"
+    } else {
+        "Sans élévation"
+    }
+}
+
+pub fn driver_label() -> &'static str {
+    "Pilote"
+}
+
+pub fn readonly_hint() -> &'static str {
+    "Ventilateur GPU piloté par le pilote graphique : lecture seule (RPM et PWM)."
+}
+
+pub fn msg_need_admin() -> &'static str {
+    "Contrôle matériel inactif : relancez FanCtl en administrateur pour accéder aux ports d'E/S."
+}
+
+pub fn msg_need_driver() -> &'static str {
+    "Pilote PawnIO absent. Installez-le pour activer le contrôle réel des ventilateurs."
+}
+
+pub fn msg_no_superio() -> &'static str {
+    "Pilote chargé, mais aucun contrôleur Super I/O compatible détecté. Consultez le rapport."
+}
+
+pub fn msg_fallback() -> &'static str {
+    "Contrôle matériel indisponible : mode simulation actif."
+}
+
+pub fn msg_unreachable() -> &'static str {
+    "Pont matériel injoignable : vérifiez fanbridge.dll à côté de l'exécutable."
+}
+
+pub fn msg_empty_fans() -> &'static str {
+    "Installez le pilote d'accès matériel ou consultez le rapport d'identification."
 }

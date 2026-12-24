@@ -14,8 +14,15 @@ composants tiers suivants, soumis à leurs propres licences.
 ## Bibliothèques Rust
 
 Les dépendances listées dans `Cargo.lock` (eframe/egui, image, arc-swap, serde,
-serde_json, winit, glow, etc.) restent sous leurs licences respectives
-(MIT, Apache-2.0, BSD, Zlib, MPL-2.0 selon les crates).
+serde_json, winit, glow, wayland/x11 sous Linux, `png` à la compilation, etc.) restent sous
+leurs licences respectives (MIT, Apache-2.0, BSD, Zlib, MPL-2.0 selon les crates).
+
+## Polices (Linux)
+
+Sous Linux, FanCtl charge au démarrage les polices système DejaVu Sans, Noto Sans ou
+Liberation Sans (et leurs variantes mono/gras) si elles sont présentes ; sinon il retombe
+sur les polices embarquées d'egui. Les polices système ne sont pas redistribuées dans le
+dépôt.
 
 ## Pilotes optionnels
 

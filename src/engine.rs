@@ -3,8 +3,8 @@
 
 use crate::config::{Config, Curve, FanConfig, Mode};
 use crate::ffi::{
-    Bridge, RawSnapshot, FB_BACKEND_INPOUT, FB_BACKEND_PAWNIO, FB_BACKEND_SIM, FB_BACKEND_WINRING0, FB_CAP_CONTROL,
-    FB_CAP_READONLY,
+    Bridge, RawSnapshot, FB_BACKEND_HWMON, FB_BACKEND_INPOUT, FB_BACKEND_PAWNIO, FB_BACKEND_SIM,
+    FB_BACKEND_WINRING0, FB_CAP_CONTROL, FB_CAP_READONLY,
 };
 use arc_swap::ArcSwap;
 use std::collections::BTreeMap;
@@ -61,6 +61,7 @@ impl View {
             FB_BACKEND_WINRING0 => "WinRing0",
             FB_BACKEND_INPOUT => "InpOut",
             FB_BACKEND_PAWNIO => "PawnIO",
+            FB_BACKEND_HWMON => "hwmon",
             FB_BACKEND_SIM => "Simulation",
             _ => "Inconnu",
         }
@@ -111,6 +112,7 @@ fn backend_name(code: u8) -> String {
         FB_BACKEND_WINRING0 => "WinRing0".into(),
         FB_BACKEND_INPOUT => "InpOut".into(),
         FB_BACKEND_PAWNIO => "PawnIO".into(),
+        FB_BACKEND_HWMON => "hwmon".into(),
         _ => "Simulation".into(),
     }
 }
@@ -535,7 +537,9 @@ mod tests {
         let tmp = std::env::temp_dir().join(format!("fanctl-selftest-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);
         std::fs::create_dir_all(&tmp).unwrap();
-        std::env::set_var("APPDATA", &tmp);
+        // Dossier de configuration isole + simulation forcee (Linux sans hwmon ou VM de test).
+        std::env::set_var("FANCTL_CONFIG_DIR", &tmp);
+        std::env::set_var("FANCTL_FORCE_SIM", "1");
 
         let engine = Engine::start();
         assert!(wait_for(&engine, Duration::from_secs(3), |v| {
@@ -581,8 +585,8 @@ mod tests {
         engine.all_auto();
         assert!(engine.view().fans.iter().all(|f| f.mode == Mode::Auto));
 
-        // Persistance differee (~600 ms) dans %APPDATA%/FanCtl/config.json.
-        let cfg_path: PathBuf = tmp.join("FanCtl").join("config.json");
+        // Persistance differee (~600 ms) dans FANCTL_CONFIG_DIR/config.json.
+        let cfg_path: PathBuf = tmp.join("config.json");
         let deadline = Instant::now() + Duration::from_secs(3);
         while !cfg_path.exists() && Instant::now() < deadline {
             thread::sleep(Duration::from_millis(20));

@@ -1,0 +1,2 @@
+# FanCtl : autorise le groupe wheel a piloter les canaux PWM exposes par hwmon.
+SUBSYSTEM=="hwmon", ACTION=="add|change", RUN+="/bin/sh -c 'for f in /sys$env{DEVPATH}/pwm[0-9]* /sys$env{DEVPATH}/pwm[0-9]*_enable; do [ -e $$f ] && chgrp wheel $$f && chmod g+rw $$f; done; true'"

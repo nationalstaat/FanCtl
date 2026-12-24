@@ -3,7 +3,7 @@ name = "fanctl"
 version = "1.0.0"
 edition = "2021"
 authors = ["FanCtl contributors"]
-description = "Contrôle natif des ventilateurs en temps réel (Rust + pont C++ Super I/O / NVML)"
+description = "Contrôle natif des ventilateurs en temps réel (Rust + pont C++ Super I/O / NVML, Linux hwmon)"
 license = "MIT"
 repository = "https://github.com/nationalstaat/FanCtl"
 build = "build.rs"
@@ -15,6 +15,13 @@ image = { version = "0.25", default-features = false, features = ["gif"] }
 arc-swap = "1.7"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+
+# Sous Linux : backends X11 (Xorg) et Wayland (Hyprland / Omarchy).
+[target.'cfg(target_os = "linux")'.dependencies]
+eframe = { version = "0.38", default-features = false, features = ["default_fonts", "glow", "wayland", "x11"] }
+
+[build-dependencies]
+png = "0.18"
 
 [profile.release]
 opt-level = 3

@@ -1,4 +1,4 @@
-#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod app;
 mod backdrop;
@@ -6,9 +6,9 @@ mod config;
 mod engine;
 mod ffi;
 mod icon;
+mod platform;
 mod theme;
 mod widgets;
-mod win;
 
 use eframe::egui;
 
@@ -45,7 +45,7 @@ fn run_diag(path: &str, test_pwm: Option<(i32, f32)>) {
     let status = ffi::Bridge::status();
     let report = bridge.identify();
     let raw = bridge.poll();
-    let _ = writeln!(out, "backend={backend} status={status} admin={}", win::is_elevated());
+    let _ = writeln!(out, "backend={backend} status={status} admin={}", platform::is_elevated());
     let _ = writeln!(out, "--- rapport ---\n{report}");
     if let Some(raw) = &raw {
         let _ = writeln!(out, "--- instantane --- poll_us={} fans={} temps={}", raw.poll_us, raw.fans.len(), raw.temps.len());
@@ -98,8 +98,8 @@ fn main() -> eframe::Result<()> {
         run_diag(&path, test_pwm);
         return Ok(());
     }
-    // Le controle materiel exige les droits administrateur : relance UAC automatique.
-    win::ensure_elevated();
+    // Le controle materiel exige les droits administrateur sous Windows (relance UAC).
+    platform::ensure_elevated();
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("FanCtl")

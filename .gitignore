@@ -5,6 +5,11 @@
 /dist/
 /installer/Output/
 
+# Paquets Arch (makepkg)
+/packaging/arch/pkg/
+/packaging/arch/src/
+/packaging/arch/*.pkg.tar.*
+
 # Environnement local
 .env
 *.log

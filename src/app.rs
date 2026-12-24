@@ -6,7 +6,7 @@ use crate::engine::{Engine, FanView, TempView, View};
 use crate::ffi::{FB_STATUS_NEED_ADMIN, FB_STATUS_NEED_DRIVER, FB_STATUS_NO_SUPERIO};
 use crate::theme::*;
 use crate::widgets::{curve_editor, gauge, ghost_button, pill, primary_button, segmented, slider_pwm, sparkline};
-use crate::win;
+use crate::platform;
 use eframe::egui::{
     self, pos2, vec2, Align, Align2, Color32, CornerRadius, Frame, Layout, Margin, RichText, Sense, Stroke, StrokeKind, Ui,
 };
@@ -156,7 +156,7 @@ impl App {
 
             // Grappe d'etat unique : backend, elevation, cycle de scrutation.
             let backend_dot = if view.backend == 0 { AMBER } else { GREEN };
-            let admin_label = if view.admin { "Administrateur" } else { "Sans élévation" };
+            let admin_label = platform::admin_label(view.admin);
             let admin_dot = if view.admin { GREEN } else { AMBER };
             let cycle = if view.poll_us > 0 {
                 format!("Cycle {} µs", view.poll_us)
@@ -287,16 +287,10 @@ impl App {
             if view.backend == 0 {
                 ui.add_space(6.0);
                 let msg = match view.status {
-                    FB_STATUS_NEED_ADMIN => {
-                        "Contrôle matériel inactif : relancez FanCtl en administrateur pour accéder aux ports d'E/S."
-                    }
-                    FB_STATUS_NEED_DRIVER => {
-                        "Pilote PawnIO absent. Installez-le pour activer le contrôle réel des ventilateurs."
-                    }
-                    FB_STATUS_NO_SUPERIO => {
-                        "Pilote chargé, mais aucun contrôleur Super I/O compatible détecté. Consultez le rapport."
-                    }
-                    _ => "Contrôle matériel indisponible : mode simulation actif.",
+                    FB_STATUS_NEED_ADMIN => platform::msg_need_admin(),
+                    FB_STATUS_NEED_DRIVER => platform::msg_need_driver(),
+                    FB_STATUS_NO_SUPERIO => platform::msg_no_superio(),
+                    _ => platform::msg_fallback(),
                 };
                 let warn_fg = Color32::from_rgb(228, 192, 140);
                 Frame::NONE
@@ -313,22 +307,7 @@ impl App {
                         );
                         if view.status == FB_STATUS_NEED_ADMIN || view.status == FB_STATUS_NEED_DRIVER {
                             ui.add_space(8.0);
-                            ui.horizontal_wrapped(|ui| {
-                                if view.status == FB_STATUS_NEED_ADMIN {
-                                    if ghost_button(ui, "Relancer en administrateur", AMBER) && win::relaunch_elevated() {
-                                        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-                                    }
-                                } else if ghost_button(ui, "Installer PawnIO", AMBER) {
-                                    self.driver_error = None;
-                                    match win::install_pawnio() {
-                                        Ok(()) => {
-                                            self.restart_engine();
-                                            ctx.request_repaint();
-                                        }
-                                        Err(e) => self.driver_error = Some(e),
-                                    }
-                                }
-                            });
+                            ui.horizontal_wrapped(|ui| self.fix_buttons(ui, view, ctx));
                         }
                         if let Some(err) = &self.driver_error {
                             ui.add_space(4.0);
@@ -338,13 +317,70 @@ impl App {
             }
 
             divider(ui);
-            ui.label(RichText::new(format!("Pilote : {}", view.driver)).font(text(11.5)).color(FAINT));
+            ui.label(
+                RichText::new(format!("{} : {}", platform::driver_label(), view.driver))
+                    .font(text(11.5))
+                    .color(FAINT),
+            );
             ui.label(
                 RichText::new("Écriture PWM directe · aucun verrou côté interface")
                     .font(text(11.5))
                     .color(FAINT),
             );
         });
+    }
+
+    /// Actions de correction proposees dans le bandeau ambre selon la plateforme.
+    fn fix_buttons(&mut self, ui: &mut Ui, view: &View, ctx: &egui::Context) {
+        match view.status {
+            FB_STATUS_NEED_ADMIN => {
+                #[cfg(target_os = "windows")]
+                {
+                    if ghost_button(ui, "Relancer en administrateur", AMBER)
+                        && platform::relaunch_elevated()
+                    {
+                        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                    }
+                }
+                #[cfg(target_os = "linux")]
+                {
+                    if ghost_button(ui, "Autoriser l'accès PWM", AMBER) {
+                        match platform::install_udev_rule() {
+                            Ok(()) => {
+                                self.driver_error = None;
+                                self.restart_engine();
+                                ctx.request_repaint();
+                            }
+                            Err(e) => self.driver_error = Some(e),
+                        }
+                    }
+                }
+            }
+            FB_STATUS_NEED_DRIVER => {
+                #[cfg(target_os = "windows")]
+                {
+                    if ghost_button(ui, "Installer PawnIO", AMBER) {
+                        self.driver_error = None;
+                        match platform::install_pawnio() {
+                            Ok(()) => {
+                                self.restart_engine();
+                                ctx.request_repaint();
+                            }
+                            Err(e) => self.driver_error = Some(e),
+                        }
+                    }
+                }
+                #[cfg(target_os = "linux")]
+                {
+                    if ghost_button(ui, "Réanalyser", AMBER) {
+                        self.driver_error = None;
+                        self.restart_engine();
+                        ctx.request_repaint();
+                    }
+                }
+            }
+            _ => {}
+        }
     }
 
     fn fan_card(&mut self, ui: &mut Ui, fan: &FanView, temps: &[TempView], card_w: f32, min_h: f32) {
@@ -444,9 +480,7 @@ impl App {
                 ui.add_space(4.0);
                 ui.add(
                     egui::Label::new(
-                        RichText::new("Ventilateur GPU piloté par le pilote graphique : lecture seule (RPM et PWM).")
-                            .font(text(12.2))
-                            .color(MUTED),
+                        RichText::new(platform::readonly_hint()).font(text(12.2)).color(MUTED),
                     )
                     .wrap(),
                 );
@@ -571,7 +605,7 @@ impl App {
                     .inner_margin(Margin::same(12))
                     .show(ui, |ui| {
                         ui.label(
-                            RichText::new("Pont matériel injoignable : vérifiez fanbridge.dll à côté de l'exécutable.")
+                            RichText::new(platform::msg_unreachable())
                                 .font(text(12.2))
                                 .color(RED),
                         );
@@ -584,9 +618,7 @@ impl App {
                 ui.vertical_centered(|ui| {
                     ui.label(RichText::new("Aucun ventilateur détecté").font(display(20.0)).color(MUTED));
                     ui.label(
-                        RichText::new("Installez le pilote d'accès matériel ou consultez le rapport d'identification.")
-                            .font(text(12.5))
-                            .color(FAINT),
+                        RichText::new(platform::msg_empty_fans()).font(text(12.5)).color(FAINT),
                     );
                 });
                 return;
