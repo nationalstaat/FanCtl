@@ -45,3 +45,26 @@ jobs:
       - name: Check udev rule matches embedded constant
         run: |
           grep -F 'RUN+="/bin/sh -c' packaging/linux/70-fanctl.rules
+
+  arch-package:
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:base-devel
+    steps:
+      - name: Install git
+        run: pacman -Syu --noconfirm --needed git
+
+      - uses: actions/checkout@v4
+
+      - name: Build Arch package (makepkg)
+        run: |
+          pacman -S --noconfirm --needed rust cargo pkgconf \
+            libx11 libxcursor libxi libxrandr libxkbcommon libxkbcommon-x11 \
+            wayland mesa polkit
+          useradd -m builder
+          chown -R builder:builder "$GITHUB_WORKSPACE"
+          su builder -c "cd '$GITHUB_WORKSPACE/packaging/arch' && makepkg --noconfirm --nodeps"
+          pkg=$(ls packaging/arch/*.pkg.tar.zst | head -n1)
+          echo "Paquet construit : $pkg"
+          pacman -Qip "$pkg"
+          bsdtar -tf "$pkg" | sort

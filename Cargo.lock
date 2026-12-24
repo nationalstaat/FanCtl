@@ -605,7 +605,7 @@ dependencies = [
 
 [[package]]
 name = "fanctl"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "arc-swap",
  "eframe",

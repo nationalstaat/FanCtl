@@ -91,6 +91,7 @@ jobs:
 
           - Installateur Windows : ``FanCtl-Setup-$version.exe`` (Windows 10/11 x64, francais / anglais)
           - Version portable : ``FanCtl-$version-portable.zip`` (fanctl.exe + fanbridge.dll + documentation)
+          - Paquet Arch Linux (x86_64) : ``fanctl-$version.r*.g*.pkg.tar.zst`` (backend hwmon, regle udev, lanceur) + ``SHA256SUMS-linux.txt``
           - Empreintes SHA-256 : ``SHA256SUMS.txt``
 
           L'installateur et l'application ne sont pas signes numeriquement : Windows SmartScreen peut afficher un avertissement au premier lancement.
@@ -104,3 +105,38 @@ jobs:
             gh release create $tag @files --title "FanCtl $version" --notes-file dist\release-notes.md --verify-tag --latest
           }
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+  arch-release:
+    needs: windows-release
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:base-devel
+    steps:
+      - name: Install git
+        run: pacman -Syu --noconfirm --needed git
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - name: Build Arch package (makepkg)
+        run: |
+          pacman -S --noconfirm --needed rust cargo pkgconf \
+            libx11 libxcursor libxi libxrandr libxkbcommon libxkbcommon-x11 \
+            wayland mesa polkit github-cli
+          useradd -m builder
+          chown -R builder:builder "$GITHUB_WORKSPACE"
+          su builder -c "cd '$GITHUB_WORKSPACE/packaging/arch' && makepkg --noconfirm --nodeps"
+          mkdir -p dist-arch
+          cp packaging/arch/*.pkg.tar.zst dist-arch/
+          cd dist-arch
+          sha256sum *.pkg.tar.zst > SHA256SUMS-linux.txt
+          cat SHA256SUMS-linux.txt
+
+      - name: Publish Arch package to GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}"
+          files=(dist-arch/*.pkg.tar.zst dist-arch/SHA256SUMS-linux.txt)
+          gh release upload "$tag" "${files[@]}" --clobber

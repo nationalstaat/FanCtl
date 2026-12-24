@@ -1,6 +1,6 @@
 [package]
 name = "fanctl"
-version = "1.0.0"
+version = "1.1.0"
 edition = "2021"
 authors = ["FanCtl contributors"]
 description = "Contrôle natif des ventilateurs en temps réel (Rust + pont C++ Super I/O / NVML, Linux hwmon)"

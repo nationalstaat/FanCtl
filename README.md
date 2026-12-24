@@ -114,13 +114,21 @@ En cas de statut non nul, l'application bascule sur le backend simulation (4 ven
 
 ### Installation du paquet (Arch / Omarchy)
 
+Depuis la [release GitHub](https://github.com/nationalstaat/FanCtl/releases/latest) (paquet préconstruit par la CI, `fanctl-*.pkg.tar.zst` + `SHA256SUMS-linux.txt`) :
+
 ```bash
-# depuis la racine du dépôt, sur la branche linux
+sha256sum -c SHA256SUMS-linux.txt
+sudo pacman -U fanctl-*.pkg.tar.zst
+```
+
+Ou en local depuis la racine du dépôt :
+
+```bash
 cd packaging/arch
 makepkg -si
 ```
 
-Le `PKGBUILD` compile la branche `linux` (`git+https://github.com/nationalstaat/FanCtl.git#branch=linux`) et installe :
+Le `PKGBUILD` compile la branche `main` (`git+https://github.com/nationalstaat/FanCtl.git#branch=main`) et installe :
 
 - `/usr/bin/fanctl` ;
 - `/usr/share/applications/fanctl.desktop` et `/usr/share/icons/hicolor/256x256/apps/fanctl.png` ;
@@ -273,7 +281,7 @@ cargo build --release
 cargo test
 ```
 
-Le build produit `target/release/fanctl` (aucun pont C++ n'est compilé sous Linux ; `build.rs` génère seulement `assets/icon.png`). La CI `.github/workflows/linux.yml` compile en release, lance `cargo test` et vérifie l'icône et la règle udev sur `ubuntu-latest`.
+Le build produit `target/release/fanctl` (aucun pont C++ n'est compilé sous Linux ; `build.rs` génère seulement `assets/icon.png`). La CI `.github/workflows/linux.yml` compile en release, lance `cargo test`, vérifie l'icône et la règle udev sur `ubuntu-latest`, et construit le paquet Arch (`makepkg`) dans un conteneur `archlinux:base-devel`.
 
 ## Installateur Windows
 
@@ -283,17 +291,17 @@ L'installateur est construit avec [Inno Setup](https://jrsoftware.org/isinfo.php
 # une seule fois
 winget install --id JRSoftware.InnoSetup -e
 
-# build complet (cargo + ISCC) -> dist\FanCtl-Setup-1.0.0.exe
+# build complet (cargo + ISCC) -> dist\FanCtl-Setup-1.1.0.exe
 pwsh -NoProfile -ExecutionPolicy Bypass -File scripts\build-installer.ps1
 ```
 
 Pour un build CI ou un tag :
 
 ```powershell
-ISCC.exe /DMyAppVersion=1.0.0 installer\fanctl.iss
+ISCC.exe /DMyAppVersion=1.1.0 installer\fanctl.iss
 ```
 
-La release GitHub (`v*`) est publiée automatiquement par `.github/workflows/release.yml` : build Windows, installateur, archive portable, `SHA256SUMS.txt` et notes de version.
+La release GitHub (`v*`) est publiée automatiquement par `.github/workflows/release.yml` : build Windows, installateur, archive portable, `SHA256SUMS.txt`, paquet Arch x86_64 (`makepkg` dans un conteneur Arch) + `SHA256SUMS-linux.txt`, et notes de version.
 
 ## Architecture
 
@@ -325,7 +333,7 @@ installer/
 packaging/
   linux/70-fanctl.rules  règle udev (groupe wheel) identique à celle installée par l'application
   linux/fanctl.desktop   entrée de menu
-  arch/PKGBUILD          paquet Arch (branche linux)
+  arch/PKGBUILD          paquet Arch (branche main)
 scripts/
   build-installer.ps1  build release + installateur + empreinte SHA-256
 .github/workflows/

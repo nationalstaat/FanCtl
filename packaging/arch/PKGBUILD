@@ -7,7 +7,7 @@ license=('MIT')
 depends=('gcc-libs' 'libx11' 'libxcursor' 'libxi' 'libxrandr' 'libxkbcommon' 'wayland' 'mesa' 'polkit')
 makedepends=('rust' 'cargo' 'pkgconf')
 pkgrel=1
-source=("git+https://github.com/nationalstaat/FanCtl.git#branch=linux")
+source=("git+https://github.com/nationalstaat/FanCtl.git#branch=main")
 sha256sums=('SKIP')
 
 pkgver() {
@@ -15,7 +15,7 @@ pkgver() {
   local count rev
   count=$(git rev-list --count HEAD)
   rev=$(git rev-parse --short=7 HEAD)
-  printf "1.0.0.r%s.g%s" "$count" "$rev"
+  printf "1.1.0.r%s.g%s" "$count" "$rev"
 }
 
 build() {
