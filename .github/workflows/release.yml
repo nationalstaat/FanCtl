@@ -129,7 +129,8 @@ jobs:
           git config --system --add safe.directory "$GITHUB_WORKSPACE"
           su builder -c "cd '$GITHUB_WORKSPACE/packaging/arch' && makepkg --noconfirm --nodeps"
           mkdir -p dist-arch
-          cp packaging/arch/*.pkg.tar.zst dist-arch/
+          cp packaging/arch/fanctl-*.pkg.tar.zst dist-arch/
+          rm -f dist-arch/*-debug-*.pkg.tar.zst
           cd dist-arch
           sha256sum *.pkg.tar.zst > SHA256SUMS-linux.txt
           cat SHA256SUMS-linux.txt

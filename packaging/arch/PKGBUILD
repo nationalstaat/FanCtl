@@ -8,6 +8,7 @@ depends=('gcc-libs' 'libx11' 'libxcursor' 'libxi' 'libxrandr' 'libxkbcommon' 'wa
 makedepends=('rust' 'cargo' 'pkgconf')
 pkgver=1.1.0
 pkgrel=1
+options=('!debug')
 source=("git+https://github.com/nationalstaat/FanCtl.git#branch=main")
 sha256sums=('SKIP')
 

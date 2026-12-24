@@ -64,7 +64,7 @@ jobs:
           useradd -m builder
           chown -R builder:builder "$GITHUB_WORKSPACE"
           su builder -c "cd '$GITHUB_WORKSPACE/packaging/arch' && makepkg --noconfirm --nodeps"
-          pkg=$(ls packaging/arch/*.pkg.tar.zst | head -n1)
+          pkg=$(ls packaging/arch/fanctl-*.pkg.tar.zst | grep -v -- '-debug-' | head -n1)
           echo "Paquet construit : $pkg"
           pacman -Qip "$pkg"
           bsdtar -tf "$pkg" | sort
