@@ -4,6 +4,12 @@ on:
   push:
     tags:
       - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag existant a publier (ex. v1.0.0)"
+        required: true
+        default: "v1.0.0"
 
 permissions:
   contents: write
@@ -13,6 +19,8 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
 
       - name: Install MinGW-w64 g++
         uses: msys2/setup-msys2@v2
@@ -59,6 +67,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
           Copy-Item target\release\fanctl.exe, target\release\fanbridge.dll, README.md, LICENSE, THIRD_PARTY_NOTICES.md $stage
           Compress-Archive -Path "$stage\*" -DestinationPath "dist\FanCtl-$version-portable.zip" -Force
+          Remove-Item $stage -Recurse -Force
 
       - name: Checksums
         shell: pwsh
@@ -75,16 +84,23 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $tag = "${{ github.ref_name }}"
+          $tag = if ("${{ github.event_name }}" -eq "workflow_dispatch") { "${{ inputs.tag }}" } else { "${{ github.ref_name }}" }
           $version = $tag.TrimStart("v")
           $notes = @"
           ## FanCtl $version
 
-          - Installateur Windows : ``FanCtl-Setup-$version.exe`` (Windows 10/11 x64)
-          - Version portable : ``FanCtl-$version-portable.zip`` (fanctl.exe + fanbridge.dll)
+          - Installateur Windows : ``FanCtl-Setup-$version.exe`` (Windows 10/11 x64, francais / anglais)
+          - Version portable : ``FanCtl-$version-portable.zip`` (fanctl.exe + fanbridge.dll + documentation)
           - Empreintes SHA-256 : ``SHA256SUMS.txt``
 
-          L'installateur et l'application ne sont pas signés numeriquement : Windows SmartScreen peut afficher un avertissement au premier lancement.
+          L'installateur et l'application ne sont pas signes numeriquement : Windows SmartScreen peut afficher un avertissement au premier lancement.
           "@
           $notes | Set-Content dist\release-notes.md -Encoding utf8
-          gh release create $tag (Get-ChildItem dist -File | Where-Object { $_.Extension -in ".exe", ".zip" } | ForEach-Object { $_.FullName }) dist\SHA256SUMS.txt --title "FanCtl $version" --notes-file dist\release-notes.md --verify-tag
+          $files = @(Get-ChildItem dist -File | Where-Object { $_.Extension -in ".exe", ".zip" } | ForEach-Object { $_.FullName }) + "dist\SHA256SUMS.txt"
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag @files --clobber
+          } else {
+            gh release create $tag @files --title "FanCtl $version" --notes-file dist\release-notes.md --verify-tag --latest
+          }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
