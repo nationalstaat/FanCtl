@@ -2,9 +2,9 @@ name: Linux
 
 on:
   push:
-    branches: [linux]
+    branches: [main, linux]
   pull_request:
-    branches: [linux]
+    branches: [main, linux]
   workflow_dispatch:
 
 env:
