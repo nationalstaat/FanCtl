@@ -1,0 +1,18 @@
+* text=auto
+*.gif binary
+*.ico binary
+*.png binary
+*.bin binary
+*.exe binary
+*.dll binary
+*.sys binary
+
+*.rs text eol=lf
+*.cpp text eol=lf
+*.hpp text eol=lf
+*.h text eol=lf
+*.iss text eol=crlf
+*.ps1 text eol=crlf
+*.yml text eol=lf
+*.md text eol=lf
+*.toml text eol=lf

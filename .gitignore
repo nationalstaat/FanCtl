@@ -1,0 +1,15 @@
+# Build
+/target/
+
+# Sorties de l'installateur
+/dist/
+/installer/Output/
+
+# Environnement local
+.env
+*.log
+*.pdb
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
