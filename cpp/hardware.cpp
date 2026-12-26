@@ -33,7 +33,7 @@ public:
     bool build() {
         std::vector<SioChip> found;
         std::string log = "Super I/O:\n";
-        detect_superio(*io_, found, log);
+        if (io_) detect_superio(*io_, found, log);
         if (found.empty()) log += "  aucun chip detecte\n";
         report_ += log;
 
@@ -69,7 +69,7 @@ public:
         }
 
         /* Temperature CPU via MSR DTS (Intel). */
-        if (cpu_is_intel()) {
+        if (io_ && cpu_is_intel()) {
             uint32_t eax = 0, edx = 0;
             if (io_->rdmsr(0x1A2, eax, edx)) {
                 int tjmax = static_cast<int>((eax >> 16) & 0xFF);
@@ -83,7 +83,7 @@ public:
             }
         }
 
-        /* GPU : temperatures et ventilateurs en lecture seule via NVML. */
+        /* GPU : temperatures et ventilateurs via NVML. */
         if (nvml_.available()) {
             for (int g = 0; g < nvml_.count(); ++g) {
                 if (chips.size() >= static_cast<size_t>(FB_MAX_CHIPS)) break;
@@ -91,11 +91,13 @@ public:
                 int ci = add_chip(nvml_.name(g), "NVML", 0);
                 add_temp(ci, "GPU " + std::to_string(g), FB_TEMP_GPU);
                 gpu_temp_index_[g] = static_cast<int>(temps.size()) - 1;
-                if (fans.size() < static_cast<size_t>(FB_MAX_FANS)) {
-                    FanState& f = add_fan(ci, "Ventilateur GPU " + std::to_string(g), FB_CAP_RPM | FB_CAP_READONLY);
+                unsigned count = nvml_.fan_count(g);
+                for (unsigned ch = 0; ch < count && fans.size() < FB_MAX_FANS; ++ch) {
+                    std::string label = "Ventilateur GPU " + std::to_string(g);
+                    if (count > 1) label += " #" + std::to_string(ch + 1);
+                    FanState& f = add_fan(ci, label, nvml_.capabilities(g, ch));
                     f.gpu_index = g;
-                    f.channel = g;
-                    gpu_fan_index_[g] = static_cast<int>(fans.size()) - 1;
+                    f.channel = ch;
                 }
             }
             report_ += "NVML: " + std::to_string(nvml_.count()) + " GPU\n";
@@ -120,19 +122,21 @@ public:
             float t = read_cpu_temp();
             if (t > 0.0f) temps[cpu_temp_index_].celsius = t;
         }
-        for (int g = 0; g < nvml_.count() && g < FB_MAX_CHIPS; ++g) {
-            float temp = -1.0f;
-            GpuFanReading fan;
-            if (nvml_.poll(g, temp, fan)) {
-                if (gpu_temp_index_[g] >= 0) temps[gpu_temp_index_[g]].celsius = temp;
-                if (gpu_fan_index_[g] >= 0) {
-                    FanState& f = fans[gpu_fan_index_[g]];
-                    f.rpm = fan.rpm;
-                    f.pwm = fan.pwm;
-                    f.mode = FB_MODE_AUTO;
-                }
+        for (int g = 0; g < nvml_.count(); ++g) {
+            if (gpu_temp_index_[g] < 0) continue;
+            float temp = -1;
+            GpuFanReading reading;
+            bool valid = nvml_.poll(g, 0, temp, reading);
+            temps[gpu_temp_index_[g]].celsius = temp;
+            ok |= valid;
+            for (auto& f : fans) {
+                if (f.gpu_index != g) continue;
+                if (f.channel) valid = nvml_.poll(g, f.channel, temp, reading);
+                f.rpm = reading.rpm;
+                f.pwm = reading.pwm;
+                if ((!valid || temp <= 0 || temp >= 83) && f.mode == FB_MODE_MANUAL)
+                    set_auto(f.id);
             }
-            ok = true;
         }
         return ok;
     }
@@ -140,7 +144,14 @@ public:
     int32_t set_pwm(int32_t fan_id, float percent) override {
         FanState* f = fan(fan_id);
         if (!f) return FB_ERR_FAN;
-        if (!(f->caps & FB_CAP_CONTROL) || f->gpu_index >= 0) return FB_ERR_RO;
+        if (!(f->caps & FB_CAP_CONTROL)) return FB_ERR_RO;
+        if (f->gpu_index >= 0) {
+            int lo = (f->caps >> 8) & 255, hi = (f->caps >> 16) & 255;
+            int value = static_cast<int>((percent < lo ? lo : percent > hi ? hi : percent) + 0.5f);
+            if (!nvml_.write(f->gpu_index, f->channel, value)) return FB_ERR_IO;
+            f->mode = FB_MODE_MANUAL;
+            return FB_OK;
+        }
         if (f->chip_index < 0 || static_cast<size_t>(f->chip_index) >= sio_chips_.size()) return FB_ERR_IO;
         return sio_set_pwm(*io_, sio_chips_[f->chip_index], *f, percent) ? FB_OK : FB_ERR_IO;
     }
@@ -148,17 +159,22 @@ public:
     int32_t set_auto(int32_t fan_id) override {
         FanState* f = fan(fan_id);
         if (!f) return FB_ERR_FAN;
-        if (!(f->caps & FB_CAP_CONTROL) || f->gpu_index >= 0) return FB_ERR_RO;
+        if (!(f->caps & FB_CAP_CONTROL)) return FB_ERR_RO;
+        if (f->gpu_index >= 0) {
+            if (!nvml_.write(f->gpu_index, f->channel, -1)) return FB_ERR_IO;
+            f->mode = FB_MODE_AUTO;
+            return FB_OK;
+        }
         if (f->chip_index < 0 || static_cast<size_t>(f->chip_index) >= sio_chips_.size()) return FB_ERR_IO;
         return sio_set_auto(*io_, sio_chips_[f->chip_index], *f) ? FB_OK : FB_ERR_IO;
     }
 
     const char* name() const override { return "Materiel"; }
-    uint8_t backend_code() const override { return io_->backend_code(); }
+    uint8_t backend_code() const override { return io_ ? io_->backend_code() : FB_BACKEND_NVML; }
 
     std::string identify() override {
         std::string out = report_;
-        out += "Pilote: " + std::string(io_->driver_name()) + "\n";
+        out += "Pilote: " + std::string(io_ ? io_->driver_name() : "NVML") + "\n";
         for (const auto& c : chips) {
             out += fmt("Chip %d: %s [%s]\n", c.index, c.name.c_str(), c.driver.c_str());
         }
@@ -174,7 +190,7 @@ public:
 
     void shutdown() {
         for (auto& f : fans) {
-            if (f.gpu_index < 0 && (f.caps & FB_CAP_CONTROL) && f.mode == FB_MODE_MANUAL) {
+            if ((f.caps & FB_CAP_CONTROL) && f.mode == FB_MODE_MANUAL) {
                 set_auto(f.id);
             }
         }
@@ -203,7 +219,6 @@ private:
     int cpu_temp_index_ = -1;
     int tjmax_ = 100;
     int gpu_temp_index_[FB_MAX_CHIPS] = {-1, -1, -1, -1};
-    int gpu_fan_index_[FB_MAX_CHIPS] = {-1, -1, -1, -1};
 };
 
 } // namespace

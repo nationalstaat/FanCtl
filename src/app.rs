@@ -15,6 +15,8 @@ const POLL_OPTIONS: [u64; 5] = [25, 50, 100, 250, 500];
 const GAP: f32 = 16.0;
 
 pub struct App {
+    #[cfg(windows)]
+    tray: Option<crate::tray::Tray>,
     engine: Engine,
     art: Artwork,
     backdrop: crate::backdrop::Backdrop,
@@ -88,6 +90,8 @@ impl App {
     pub fn new(cc: &eframe::CreationContext<'_>) -> App {
         crate::theme::install(&cc.egui_ctx);
         App {
+            #[cfg(windows)]
+            tray: crate::tray::Tray::new(&cc.egui_ctx),
             engine: Engine::start(),
             art: Artwork::new(&cc.egui_ctx),
             backdrop: crate::backdrop::Backdrop::new(),
@@ -295,6 +299,7 @@ impl App {
                 #[cfg(target_os = "windows")]
                 {
                     if ghost_button(ui, "Relancer en administrateur", AMBER) && platform::relaunch_elevated() {
+                        if let Some(tray) = &mut self.tray { tray.quitting = true; }
                         ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                     }
                 }
@@ -372,7 +377,7 @@ impl App {
                         display(14.0),
                         color,
                     );
-                    if slider_pwm(ui, &mut value, color) {
+                    if slider_pwm(ui, &mut value, f.limits, color) {
                         self.engine.set_manual(f.id, value);
                     }
                 });
@@ -656,6 +661,13 @@ impl App {
 }
 
 impl eframe::App for App {
+    #[cfg(windows)]
+    fn logic(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
+        if let Some(tray) = &mut self.tray {
+            tray.logic(ctx, &self.engine);
+        }
+    }
+
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         let view = self.engine.view();

@@ -173,7 +173,10 @@ public:
     bool available() const { return count_ > 0; }
     int count() const { return count_; }
     const std::string& name(int index) const { return names_[index]; }
-    bool poll(int index, float& temp_c, GpuFanReading& fan) const;
+    unsigned fan_count(int g) const;
+    unsigned capabilities(int g, unsigned channel) const;
+    bool write(int g, unsigned channel, int percent) const;
+    bool poll(int index, unsigned channel, float& temp_c, GpuFanReading& fan) const;
     const char* driver() const { return driver_; }
 
 private:
@@ -189,7 +192,13 @@ private:
     int (*p_handle_)(unsigned int, void**) = nullptr;
     int (*p_temp_)(void*, int, unsigned int*) = nullptr;
     int (*p_fan_)(void*, unsigned int*) = nullptr;
-    int (*p_fan_rpm_)(void*, unsigned int*) = nullptr;
+    struct FanSpeed { unsigned version, fan, speed; };
+    int (*p_num_)(void*, unsigned*) = nullptr;
+    int (*p_get_)(void*, unsigned, unsigned*) = nullptr;
+    int (*p_limits_)(void*, unsigned*, unsigned*) = nullptr;
+    int (*p_set_)(void*, unsigned, unsigned) = nullptr;
+    int (*p_auto_)(void*, unsigned) = nullptr;
+    int (*p_fan_rpm_)(void*, FanSpeed*) = nullptr;
     int (*p_name_)(void*, char*, unsigned int) = nullptr;
 };
 

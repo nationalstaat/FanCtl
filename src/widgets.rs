@@ -320,7 +320,7 @@ pub fn ghost_button(ui: &mut Ui, label: &str, accent: Color32) -> bool {
 }
 
 /// Curseur 0..100 % : reponse immediate, pas d'animation. Retourne true si la valeur change.
-pub fn slider_pwm(ui: &mut Ui, value: &mut f32, accent: Color32) -> bool {
+pub fn slider_pwm(ui: &mut Ui, value: &mut f32, limits: (f32, f32), accent: Color32) -> bool {
     let width = ui.available_width().max(140.0);
     let h = 34.0;
     let (rect, resp) = ui.allocate_exact_size(vec2(width, h), Sense::click_and_drag());
@@ -338,7 +338,7 @@ pub fn slider_pwm(ui: &mut Ui, value: &mut f32, accent: Color32) -> bool {
             right as i32 - left as i32
         });
         if step != 0 {
-            let next = (*value + step as f32).clamp(0.0, 100.0);
+            let next = (*value + step as f32).clamp(limits.0, limits.1);
             changed = next != *value;
             *value = next;
         }
@@ -346,7 +346,7 @@ pub fn slider_pwm(ui: &mut Ui, value: &mut f32, accent: Color32) -> bool {
     if (resp.dragged() || resp.clicked()) && x1 > x0 {
         if let Some(pos) = ui.ctx().pointer_interact_pos() {
             let t = ((pos.x - x0) / (x1 - x0)).clamp(0.0, 1.0);
-            let nv = (t * 100.0).round();
+            let nv = (limits.0 + t * (limits.1 - limits.0)).round();
             if (nv - *value).abs() > 0.01 {
                 *value = nv;
                 changed = true;
@@ -357,7 +357,7 @@ pub fn slider_pwm(ui: &mut Ui, value: &mut f32, accent: Color32) -> bool {
     let cy = rect.center().y;
     let track = Rect::from_min_max(pos2(x0, cy - 2.0), pos2(x1, cy + 2.0));
     p.rect_filled(track, CornerRadius::same(2), TRACK);
-    let t = (*value / 100.0).clamp(0.0, 1.0);
+    let t = ((*value - limits.0) / (limits.1 - limits.0)).clamp(0.0, 1.0);
     let hx = x0 + (x1 - x0) * t;
     if t > 0.002 {
         let fill = Rect::from_min_max(pos2(x0, cy - 2.0), pos2(hx, cy + 2.0));
@@ -554,7 +554,7 @@ mod tests {
         let mut value = 20.0;
         let p = pos2(172.0, 17.0);
         let mut draw = |ui: &mut Ui| {
-            slider_pwm(ui, &mut value, AMBER);
+            slider_pwm(ui, &mut value, (0.0, 100.0), AMBER);
         };
         frame(&ctx, vec![], &mut draw);
         frame(&ctx, vec![Event::PointerMoved(p), button(p, true)], &mut draw);
@@ -570,7 +570,7 @@ mod tests {
                 modifiers: Modifiers::NONE,
             }],
             |ui| {
-                slider_pwm(ui, &mut value, AMBER);
+                slider_pwm(ui, &mut value, (0.0, 100.0), AMBER);
             },
         );
         assert_eq!(value, 51.0);

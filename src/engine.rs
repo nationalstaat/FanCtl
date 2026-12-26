@@ -24,6 +24,8 @@ pub struct TempView {
 
 #[derive(Clone)]
 pub struct FanView {
+    pub gpu: bool,
+    pub limits: (f32, f32),
     pub id: i32,
     pub key: String,
     pub name: String,
@@ -61,6 +63,7 @@ impl View {
             FB_BACKEND_WINRING0 => "WinRing0",
             FB_BACKEND_INPOUT => "InpOut",
             FB_BACKEND_PAWNIO => "PawnIO",
+            5 => "NVML",
             FB_BACKEND_HWMON => "hwmon",
             FB_BACKEND_SIM => "Simulation",
             _ => "Inconnu",
@@ -69,6 +72,8 @@ impl View {
 }
 
 struct FanCtrl {
+    gpu: bool,
+    limits: (f32, f32),
     id: i32,
     key: String,
     controllable: bool,
@@ -112,6 +117,7 @@ fn backend_name(code: u8) -> String {
         FB_BACKEND_WINRING0 => "WinRing0".into(),
         FB_BACKEND_INPOUT => "InpOut".into(),
         FB_BACKEND_PAWNIO => "PawnIO".into(),
+        5 => "NVML".into(),
         FB_BACKEND_HWMON => "hwmon".into(),
         _ => "Simulation".into(),
     }
@@ -147,6 +153,8 @@ fn build_view(st: &ControlState, raw: Option<&RawSnapshot>, meta: &Meta) -> View
         // Etat minimal : on garde les fans configures pour que l'interface reste stable.
         for fc in &st.fans {
             view.fans.push(FanView {
+                gpu: fc.gpu,
+                limits: fc.limits,
                 id: fc.id,
                 key: fc.key.clone(),
                 name: fc.key.clone(),
@@ -197,12 +205,14 @@ fn build_view(st: &ControlState, raw: Option<&RawSnapshot>, meta: &Meta) -> View
             Mode::Curve if fc.controllable => {
                 if let Some((_, t)) = resolve_temp(raw, &fc.cfg.curve.temp) {
                     curve_temp_c = Some(t);
-                    output = Some(fc.cfg.curve.eval(t));
+                    output = Some(fc.cfg.curve.eval(t).clamp(fc.limits.0, fc.limits.1));
                 }
             }
             Mode::Curve => output = hw_pwm,
         }
         view.fans.push(FanView {
+            gpu: fc.gpu,
+            limits: fc.limits,
             id: fc.id,
             key: fc.key.clone(),
             name: rf.map(|r| r.name.clone()).unwrap_or_else(|| fc.key.clone()),
@@ -251,8 +261,24 @@ impl Engine {
                 let key = format!("{}/{}", chip_name, rf.name);
                 let controllable = (rf.capabilities & FB_CAP_CONTROL) != 0
                     && (rf.capabilities & FB_CAP_READONLY) == 0;
-                let fan_cfg = cfg.fans.get(&key).cloned().unwrap_or_default();
+                let mut fan_cfg = cfg.fans.get(&key).cloned().unwrap_or_default();
+                let caps = rf.capabilities;
+                let gpu = caps & 8 != 0;
+                let limits = if gpu && controllable {
+                    (((caps >> 8) & 255) as f32, ((caps >> 16) & 255) as f32)
+                } else {
+                    (0.0, 100.0)
+                };
+                if gpu {
+                    fan_cfg.manual_pct = fan_cfg.manual_pct.clamp(limits.0, limits.1);
+                    // Never reapply a fixed GPU speed without an explicit request.
+                    if !controllable || fan_cfg.mode == Mode::Manual {
+                        fan_cfg.mode = Mode::Auto;
+                    }
+                }
                 fans.push(FanCtrl {
+                    gpu,
+                    limits,
                     id: rf.id,
                     key,
                     controllable,
@@ -322,7 +348,7 @@ impl Engine {
         let Some(fc) = st.fans.iter_mut().find(|f| f.id == fan_id && f.controllable) else {
             return;
         };
-        if fc.cfg.mode == mode {
+        if fc.cfg.mode == mode && fc.error.is_none() {
             return;
         }
         fc.cfg.mode = mode;
@@ -365,6 +391,7 @@ impl Engine {
         let Some(fc) = st.fans.iter_mut().find(|f| f.id == fan_id && f.controllable) else {
             return;
         };
+        let pct = pct.clamp(fc.limits.0, fc.limits.1);
         fc.cfg.manual_pct = pct;
         fc.cfg.mode = Mode::Manual;
         fc.applied_curve_pct = -1.0;
@@ -462,19 +489,32 @@ fn worker_loop(shared: Arc<Shared>) {
         if shared.stop.load(Ordering::Acquire) {
             break;
         }
-        let raw = shared.bridge.poll();
         let (view, save_cfg, poll_ms) = {
             let mut st = shared.state.lock().unwrap();
+            let raw = shared.bridge.poll();
+            let mut protected = false;
             if let Some(raw) = &raw {
                 for (i, fc) in st.fans.iter_mut().enumerate() {
                     let Some(rf) = raw.fans.get(i) else { continue };
-                    if rf.id != fc.id || !fc.controllable || fc.cfg.mode != Mode::Curve {
+                    if rf.id != fc.id || !fc.controllable {
+                        continue;
+                    }
+                    if fc.gpu && fc.cfg.mode != Mode::Auto && rf.mode == crate::ffi::FB_MODE_AUTO
+                        && (fc.cfg.mode == Mode::Manual || fc.applied_curve_pct >= 0.0)
+                        && fc.error.is_none()
+                    {
+                        fc.cfg.mode = Mode::Auto;
+                        fc.error = Some("GPU : retour automatique de protection".into());
+                        protected = true;
+                        continue;
+                    }
+                    if fc.cfg.mode != Mode::Curve {
                         continue;
                     }
                     let Some((_, temp_c)) = resolve_temp(raw, &fc.cfg.curve.temp) else {
                         continue;
                     };
-                    let pct = fc.cfg.curve.eval(temp_c).clamp(0.0, 100.0);
+                    let pct = fc.cfg.curve.eval(temp_c).clamp(fc.limits.0, fc.limits.1);
                     if fc.applied_curve_pct < 0.0 || (pct - fc.applied_curve_pct).abs() >= 0.5 {
                         let rc = shared.bridge.set_pwm(fc.id, pct);
                         if rc == 0 {
@@ -486,6 +526,7 @@ fn worker_loop(shared: Arc<Shared>) {
                     }
                 }
             }
+            st.dirty |= protected;
             st.seq = st.seq.wrapping_add(1);
             let view = build_view(&st, raw.as_ref(), &shared.meta);
             let save_cfg = if st.dirty && st.last_change.elapsed() >= Duration::from_millis(600) {

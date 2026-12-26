@@ -1,6 +1,7 @@
 #include "fb_internal.hpp"
 
 #include <chrono>
+#include <windows.h>
 #include <cstdio>
 #include <cstring>
 #include <memory>
@@ -87,6 +88,12 @@ int32_t fb_init(void) {
     if (e.initialized) return e.backend->backend_code();
 
     e.admin = is_elevated() ? 1 : 0;
+    if (GetEnvironmentVariableW(L"FANCTL_FORCE_SIM", nullptr, 0) > 0) {
+        e.backend.reset(create_sim_backend());
+        e.initialized = true;
+        e.status = FB_STATUS_OK;
+        return FB_BACKEND_SIM;
+    }
     e.io.reset(create_io());
     std::string report;
     bool io_loaded = false;
@@ -102,11 +109,10 @@ int32_t fb_init(void) {
     } else {
         report = "Pilote E/S: aucun (PawnIO, WinRing0x64.dll, inpoutx64.dll indisponibles)\n";
     }
-    if (!e.backend) {
-        e.backend.reset(create_sim_backend());
-        if (io_loaded) {
-            e.status = FB_STATUS_NO_SUPERIO;
-        } else if (!e.admin) {
+    if (!io_loaded) {
+        if (!e.backend) e.backend.reset(create_hardware_backend(nullptr, report));
+        if (!e.backend) e.backend.reset(create_sim_backend());
+        if (!e.admin) {
             e.status = FB_STATUS_NEED_ADMIN;
         } else if (!pawnio_installed()) {
             e.status = FB_STATUS_NEED_DRIVER;
@@ -131,7 +137,7 @@ void fb_shutdown(void) {
     if (!e.initialized) return;
     if (e.backend) {
         for (auto& f : e.backend->fans) {
-            if ((f.caps & FB_CAP_CONTROL) && f.gpu_index < 0 && f.mode == FB_MODE_MANUAL) {
+            if ((f.caps & FB_CAP_CONTROL) && f.mode == FB_MODE_MANUAL) {
                 e.backend->set_auto(f.id);
             }
         }

@@ -70,7 +70,7 @@ Téléchargez `FanCtl-x.y.z-portable.zip`, extrayez-le où vous voulez et lancez
 | --- | --- | --- |
 | **Super I/O** (ventilateurs carte mère) | Écriture + lecture | ITE IT87xx, Nuvoton NCT67xx, Fintek F718xx — tables dans `cpp/superio.cpp` |
 | **Température CPU** | Lecture | MSR DTS Intel uniquement ; sur AMD, les autres capteurs Super I/O restent lisibles |
-| **GPU NVIDIA** | Lecture seule | Températures, PWM et vitesse via NVML si exposés ; jamais de pilotage du ventilateur GPU |
+| **GPU NVIDIA** | Auto, Manuel, Courbe | Via NVML si le pilote expose les commandes et les limites de vitesse. Lecture seule sinon. |
 | **GPU AMD / Intel** | Non géré | — |
 | **Laptops / cartes non listées** | Simulation | Contrôleur embarqué (EC) non géré → mode simulation intégré |
 | **Pilotes** | PawnIO recommandé | Compatible VBS/HVCI ; WinRing0x64 et inpoutx64 acceptés s'ils sont fournis |
@@ -363,7 +363,8 @@ Le test d'intégration du moteur démarre le backend simulation dans un dossier 
 
 ## Limites connues
 
-- **GPU NVIDIA (Windows)** : températures, PWM et vitesse (si exposée par NVML) sont en **lecture seule** ; le ventilateur GPU est marqué « Lecture seule » et n'est jamais piloté par FanCtl. Sur RTX 2060, NVML expose le PWM mais pas la vitesse de rotation (`rpm=-1`).
+- **GPU NVIDIA (Windows)** — Le curseur respecte les limites du pilote avec un plancher de 30 %. À partir de 83 °C ou en cas de perte de la température, FanCtl tente de rendre la main au pilote. Une vitesse fixe doit être réactivée à chaque lancement.
+- **Zone de notification Windows** — La croix masque la fenêtre et laisse les courbes actives. Un clic gauche sur l’icône rouvre FanCtl. Le clic droit propose le mode automatique ou une vitesse fixe pour tous les ventilateurs GPU pilotables. Pour les régler séparément, ouvrir FanCtl. « Quitter FanCtl » restaure le mode automatique des canaux contrôlés et ferme le programme.
 - **Machine de développement** (Acer Predator PO3-600, i5-9400F, RTX 2060, BIOS Acer R01-C1, Windows 11, VBS/HVCI actifs) : le Super I/O détecté est un **ITE IT8613E** (config 0x4E, base 0x0A30) ; 5 canaux ventilateurs sont exposés dont 4 pilotables, 4 températures carte, le CPU Package via MSR DTS et le GPU via NVML. Les canaux sans ventilateur branché renvoient `rpm=-1`.
 - **Sémantique PWM ITE** : bit 7 du registre de contrôle (`0x15/0x16/0x17/0x1E` pour l'IT8613E) = 1 → régulation automatique, 0 → manuel avec duty dans `0x63/0x6B/0x73/0x7B`. Le duty est écrit avant le passage en manuel, et l'état d'origine (contrôle + duty + registre principal `0x13`) est restauré au retour en Auto.
 - **Canaux non reliés** : un canal dont le BIOS n'utilise pas la sortie PWM peut rester à une consigne nulle ou ne pas réagir à l'écriture ; le rapport d'identification et `--diag --test-pwm` permettent de vérifier canal par canal.

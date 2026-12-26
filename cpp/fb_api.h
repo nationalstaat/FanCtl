@@ -19,6 +19,8 @@ extern "C" {
 #define FB_REPORT_LEN 4096
 
 /* Backends */
+#define FB_BACKEND_NVML 5u
+#define FB_CAP_GPU 8u /* bits 8..15: minimum PWM, 16..23: maximum PWM */
 #define FB_BACKEND_SIM 0u
 #define FB_BACKEND_WINRING0 1u
 #define FB_BACKEND_INPOUT 2u
