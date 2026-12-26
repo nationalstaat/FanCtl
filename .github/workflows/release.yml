@@ -43,7 +43,7 @@ jobs:
         shell: pwsh
         run: |
           $env:PATH = "C:\msys64\mingw64\bin;$env:PATH"
-          cargo build --release
+          cargo build --release --locked
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Install Inno Setup
@@ -86,8 +86,18 @@ jobs:
         run: |
           $tag = if ("${{ github.event_name }}" -eq "workflow_dispatch") { "${{ inputs.tag }}" } else { "${{ github.ref_name }}" }
           $version = $tag.TrimStart("v")
+          $changes = if ($version -eq '1.2.0') {
+            @'
+          - Interface graphite repensee, nouveau logo, grille et liste compacte.
+          - Rotors animes a sept pales et graphiques interactifs.
+          - Fond GIF personnalise, desactivation ou restauration du fond integre.
+          - Indication distincte de la consigne PWM et de la valeur lue.
+          '@
+          } else { '' }
           $notes = @"
           ## FanCtl $version
+
+          $changes
 
           - Installateur Windows : ``FanCtl-Setup-$version.exe`` (Windows 10/11 x64, francais / anglais)
           - Version portable : ``FanCtl-$version-portable.zip`` (fanctl.exe + fanbridge.dll + documentation)
@@ -127,7 +137,7 @@ jobs:
           useradd -m builder
           chown -R builder:builder "$GITHUB_WORKSPACE"
           git config --system --add safe.directory "$GITHUB_WORKSPACE"
-          su builder -c "cd '$GITHUB_WORKSPACE/packaging/arch' && makepkg --noconfirm --nodeps"
+          su builder -c "cd '$GITHUB_WORKSPACE/packaging/arch' && FANCTL_SOURCE_REF=commit=$(git rev-parse HEAD) makepkg --noconfirm --nodeps"
           mkdir -p dist-arch
           cp packaging/arch/fanctl-*.pkg.tar.zst dist-arch/
           rm -f dist-arch/*-debug-*.pkg.tar.zst

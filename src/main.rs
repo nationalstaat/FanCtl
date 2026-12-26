@@ -2,6 +2,7 @@
 
 mod app;
 mod backdrop;
+mod rotor;
 mod config;
 mod engine;
 mod ffi;

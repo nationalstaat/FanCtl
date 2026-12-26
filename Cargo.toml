@@ -1,6 +1,6 @@
 [package]
 name = "fanctl"
-version = "1.1.0"
+version = "1.2.0"
 edition = "2021"
 authors = ["FanCtl contributors"]
 description = "Contrôle natif des ventilateurs en temps réel (Rust + pont C++ Super I/O / NVML, Linux hwmon)"
@@ -15,6 +15,9 @@ image = { version = "0.25", default-features = false, features = ["gif"] }
 arc-swap = "1.7"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_UI_Controls_Dialogs"] }
 
 # Sous Linux : backends X11 (Xorg) et Wayland (Hyprland / Omarchy).
 [target.'cfg(target_os = "linux")'.dependencies]

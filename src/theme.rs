@@ -1,35 +1,28 @@
-//! Palette, polices natives Windows et style global.
-//! Direction : logiciel sombre moderne, surfaces en verre graphite, accent indigo discret.
+//! Surfaces graphite et typographie native.
 
 use eframe::egui::{self, Color32, CornerRadius, FontFamily, FontId, Stroke, TextStyle};
 use std::sync::Arc;
 
-pub const BG: Color32 = Color32::from_rgb(8, 10, 13);
-
-// Surfaces translucides posees au-dessus du backdrop anime.
-pub const GLASS_HEADER: Color32 = Color32::from_rgba_unmultiplied_const(10, 12, 16, 190);
-pub const GLASS_SIDE: Color32 = Color32::from_rgba_unmultiplied_const(10, 12, 16, 196);
-pub const GLASS_CARD: Color32 = Color32::from_rgba_unmultiplied_const(14, 17, 23, 198);
-pub const GLASS_INSET: Color32 = Color32::from_rgba_unmultiplied_const(0, 0, 0, 70);
+pub const BG: Color32 = Color32::from_rgb(13, 16, 20);
+pub const HEADER: Color32 = Color32::from_rgb(21, 25, 30);
+pub const SIDE: Color32 = Color32::from_rgb(18, 22, 27);
+pub const CARD: Color32 = Color32::from_rgb(26, 31, 38);
+pub const INSET: Color32 = Color32::from_rgb(15, 19, 24);
 pub const SURFACE_1: Color32 = Color32::from_rgba_unmultiplied_const(255, 255, 255, 12);
 pub const SURFACE_2: Color32 = Color32::from_rgba_unmultiplied_const(255, 255, 255, 24);
-pub const BORDER: Color32 = Color32::from_rgba_unmultiplied_const(255, 255, 255, 20);
+pub const BORDER: Color32 = Color32::from_rgba_unmultiplied_const(255, 255, 255, 23);
 pub const BORDER_HI: Color32 = Color32::from_rgba_unmultiplied_const(255, 255, 255, 44);
-pub const TRACK: Color32 = Color32::from_rgba_unmultiplied_const(255, 255, 255, 28);
+pub const TRACK: Color32 = Color32::from_rgb(56, 65, 75);
 
-pub const TEXT: Color32 = Color32::from_rgb(232, 236, 242);
-pub const MUTED: Color32 = Color32::from_rgb(156, 165, 178);
-pub const FAINT: Color32 = Color32::from_rgb(108, 117, 131);
-
-// Accent unique, desature : indigo ardoise.
-pub const ACCENT: Color32 = Color32::from_rgb(124, 143, 230);
-// Couleurs semantiques douces.
-pub const GREEN: Color32 = Color32::from_rgb(98, 190, 142);
-pub const AMBER: Color32 = Color32::from_rgb(214, 162, 96);
-pub const RED: Color32 = Color32::from_rgb(220, 114, 114);
-pub const COLD: Color32 = Color32::from_rgb(112, 168, 192);
-pub const INK: Color32 = Color32::from_rgb(10, 12, 16);
-
+pub const TEXT: Color32 = Color32::from_rgb(243, 246, 250);
+pub const MUTED: Color32 = Color32::from_rgb(172, 183, 197);
+pub const FAINT: Color32 = Color32::from_rgb(143, 156, 173);
+pub const ACCENT: Color32 = Color32::from_rgb(89, 231, 197);
+pub const GREEN: Color32 = ACCENT;
+pub const AMBER: Color32 = Color32::from_rgb(255, 190, 112);
+pub const RED: Color32 = Color32::from_rgb(255, 133, 129);
+pub const COLD: Color32 = Color32::from_rgb(125, 186, 255);
+pub const INK: Color32 = Color32::from_rgb(9, 29, 28);
 pub const DISPLAY: &str = "display";
 
 pub fn display_family() -> FontFamily {
@@ -160,7 +153,7 @@ pub fn install(ctx: &egui::Context) {
 
     let mut v = egui::Visuals::dark();
     v.panel_fill = BG;
-    v.window_fill = Color32::from_rgb(17, 20, 26);
+    v.window_fill = CARD;
     v.window_stroke = Stroke::new(1.0, BORDER_HI);
     v.window_corner_radius = CornerRadius::same(14);
     v.menu_corner_radius = CornerRadius::same(10);
@@ -168,7 +161,7 @@ pub fn install(ctx: &egui::Context) {
     v.faint_bg_color = SURFACE_1;
     v.override_text_color = Some(TEXT);
     v.hyperlink_color = ACCENT;
-    v.selection.bg_fill = Color32::from_rgba_unmultiplied(124, 143, 230, 96);
+    v.selection.bg_fill = ACCENT.gamma_multiply(0.28);
     v.selection.stroke = Stroke::new(1.0, ACCENT);
     v.widgets.noninteractive.bg_fill = SURFACE_1;
     v.widgets.noninteractive.weak_bg_fill = SURFACE_1;

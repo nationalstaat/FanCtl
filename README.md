@@ -32,13 +32,13 @@
   - **Auto** : régulation matérielle d'origine (BIOS / contrôleur embarqué / `pwmN_enable`), aucune écriture en dehors de la restauration.
   - **Manuel** : curseur 0–100 %, écriture PWM **immédiate** depuis le thread d'interface (aucune file d'attente).
   - **Courbe** : 5 points température → PWM déplaçables à la souris, évalués à chaque cycle de scrutation par le thread dédié.
-- **Jauges vivantes** : anneau 270° sobre, icône de ventilateur 5 pales au centre qui tourne à la vitesse réelle du ventilateur (tr/min mesurés, sinon sortie PWM).
+- **Cadrans animés** — les sept pales accélèrent et ralentissent progressivement. La rotation est indicative et suit les tr/min mesurés. À défaut, elle suit le PWM lu ou la consigne.
 - **Capteurs en direct** : températures, vitesse (tr/min), PWM lu, historiques sparkline.
 - **Intervalle de scrutation réglable** : 25 / 50 / 100 / 250 / 500 ms ; le cycle de lecture matériel est mesuré et affiché en microsecondes.
 - **Sécurité au quotidien** : bouton « Tout en auto », restauration automatique du mode d'origine à la fermeture (`fb_shutdown` + `Engine::drop`).
 - **Configuration persistante** : modes, consignes, courbes et intervalle enregistrés dans `%APPDATA%\FanCtl\config.json` (Windows) ou `~/.config/fanctl/config.json` (Linux, `XDG_CONFIG_HOME` respecté).
 - **Rapport d'identification matérielle** consultable depuis l'interface.
-- **Interface en verre sombre** sur fond GIF pixel-art animé, embarqué dans l'exécutable et décodé en interne à sa cadence d'origine (140 ms/image). Aucun fichier externe requis.
+- **Tableau de bord graphite** — utilisez les icônes à côté de Ventilateurs pour passer de la grille à la liste compacte. Survolez un graphique pour lire les mesures et les extrêmes récents.
 - **Mode simulation intégré** : sans accès matériel, l'application bascule sur 4 ventilateurs et 4 capteurs simulés (profil de charge dynamique) pour tester l'interface.
 
 ## Téléchargement et installation
@@ -192,10 +192,18 @@ Consultez le rapport (**Rapport** dans la barre supérieure) : il liste tous les
 
 Le bouton **Tout en auto** repasse tous les canaux pilotables en régulation matérielle. À la fermeture, `Engine::drop` arrête le thread puis appelle `fb_shutdown`, qui restaure le mode automatique sur chaque canal.
 
+En mode **Manuel**, le cadran et le curseur indiquent la consigne. **PWM lu** est la valeur renvoyée par le contrôleur. Un écart supérieur à deux points est signalé en orange. Au redémarrage, la consigne enregistrée peut différer du PWM réellement appliqué. Modifiez le curseur pour envoyer une nouvelle valeur. Les flèches gauche et droite permettent un réglage par pas de 1 %.
+
+En mode **Courbe**, choisissez **La plus chaude** pour suivre le capteur valide le plus chaud. Survolez un point pour voir sa température et sa consigne.
+
+### Fond animé
+
+**Fond** ouvre un aperçu du GIF actif. **Changer le GIF** sélectionne un fichier local de 64 Mo maximum. **Enlever** coupe le décodage et affiche le fond graphite. **Restaurer** remet la scène pixel art intégrée. FanCtl mémorise le chemin du fichier dans `background.json`, à côté de `config.json`. Si le GIF devient inaccessible, FanCtl revient à la scène intégrée. Sous Linux, le sélecteur utilise Zenity ou KDialog.
+
 ### Barre supérieure
 
-- **FanCtl** suivi de la capsule d'état : backend actif, accès matériel (`Administrateur` / `Sans élévation` sous Windows, `Accès PWM` / `Sans accès PWM` sous Linux), durée du dernier cycle de scrutation.
-- À droite : nombre de ventilateurs et capteurs, bouton **Rapport** (identification matérielle complète).
+- Le logo et le nom **FanCtl** précèdent le mode de connexion et le niveau d'accès au matériel. Le panneau **Acquisition** indique la durée du dernier cycle.
+- **Rapport** affiche les détails de détection. **Tout en auto** rétablit la régulation automatique des canaux pilotables.
 
 ### Mode diagnostic
 
@@ -310,7 +318,8 @@ src/
   main.rs      point d'entrée eframe, mode --diag, icône de fenêtre, élévation
   icon.rs      générateur d'icône normalisé (fenêtre, exe, assets/icon.ico, icon.png, installateur)
   app.rs       interface : barre supérieure, panneau capteurs, cartes ventilateurs, jauge animée
-  backdrop.rs  fond animé : décodage continu du GIF embarqué (140 ms/image) et voiles sombres
+  backdrop.rs  lecture GIF, sélection et mémorisation du fond
+  rotor.rs     animation des sept pales, cadran PWM et textures communes
   engine.rs    moteur temps réel : thread de scrutation, ArcSwap<View>, écriture PWM directe
   ffi.rs       constantes/structures communes, pont FFI Windows (fanbridge.dll), ré-export hwmon Linux
   hwmon.rs     backend Linux : /sys/class/hwmon, sauvegarde/restauration, simulation, rapport
@@ -319,10 +328,10 @@ src/
     windows.rs élévation (jeton, relance UAC), installeur PawnIO embarqué, libellés/messages Windows
     linux.rs   règle udev (pkexec), libellés/messages Linux
   config.rs    modes, courbes (interpolation linéaire), configuration persistante
-  theme.rs     palette graphite, surfaces en verre, polices natives (Segoe UI / DejaVu-Noto-Liberation)
-  widgets.rs   composants peints à la main : jauge 270° avec icône ventilateur animée, curseur, courbe, sparkline
+  theme.rs     palette graphite, couleurs des modes, polices natives (Segoe UI / DejaVu-Noto-Liberation)
+  widgets.rs   pictogrammes, curseur, éditeur de courbe et graphiques interactifs
 assets/
-  backdrop.gif   GIF pixel-art utilisé comme fond sombre de l'interface
+  backdrop.gif   fond animé d'origine embarqué dans le binaire
   icon.ico       icône multi-tailles générée par build.rs (Windows)
   icon.png       icône 256×256 générée par build.rs (Linux, .desktop, paquet)
 cpp/               (Windows) pont C++ : fb_api.h, io.cpp, pawnio/, superio.cpp, hardware.cpp, nvml.cpp, sim.cpp, fanbridge.cpp
@@ -342,7 +351,7 @@ scripts/
 build.rs         icône PNG (toutes plateformes) ; Windows : pawnio_bins.hpp, .ico, ressource, fanbridge.dll
 ```
 
-Côté performances : le thread `fanctl-poller` lit le matériel et publie un instantané immuable via `ArcSwap` ; l'interface ne prend jamais de verrou pour lire l'état. Les écritures PWM passent par un mutex court et appellent directement le pont (DLL sous Windows, état `hwmon` sous Linux). Le GIF est décodé sur un thread dédié et envoyé image par image vers une texture GPU unique ; l'interface se rafraîchit à ~60 Hz lorsqu'il y a des ventilateurs pour animer les rotors.
+Côté performances : le thread `fanctl-poller` lit le matériel et publie un instantané immuable via `ArcSwap` ; l'interface ne prend jamais de verrou pour lire l'état. Les écritures PWM passent par un mutex court et appellent directement le pont (DLL sous Windows, état `hwmon` sous Linux). Les ventilateurs partagent une texture calculée au démarrage. Quand tous les rotors sont immobiles, la fréquence de rafraîchissement de la fenêtre diminue.
 
 ## Tests
 
